@@ -72,21 +72,49 @@ const DiagnosisCard: React.FC<Props> = ({ diagnosis, isPregnant, onShowVisualize
     if (!cardRef.current || isExporting) return;
     setIsExporting(true);
     try {
+      // For PDF export, we temporarily set background to white for better print quality
+      // but html2canvas doesn't always handle full page heights in scrollable containers well.
+      // We'll capture the full height of the diagnosis card.
       const canvas = await html2canvas(cardRef.current, { 
         scale: 2, 
         useCORS: true, 
-        backgroundColor: '#020617',
-        logging: false
+        backgroundColor: '#020617', // Match the dark theme or use #ffffff if you want light
+        logging: false,
+        windowWidth: cardRef.current.scrollWidth,
+        windowHeight: cardRef.current.scrollHeight
       });
+      
       const imgData = canvas.toDataURL('image/png');
       const pdf = new jsPDF('p', 'mm', 'a4');
-      const imgProps = pdf.getImageProperties(imgData);
+      
       const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
-      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-      pdf.save(`TCM_Resep_${diagnosis.patternId.replace(/\s+/g, '_')}.pdf`);
+      const pdfHeight = pdf.internal.pageSize.getHeight();
+      const imgWidth = canvas.width;
+      const imgHeight = canvas.height;
+      const ratio = pdfWidth / imgWidth;
+      const canvasPageHeight = pdfHeight / ratio;
+      
+      let heightLeft = imgHeight;
+      let position = 0;
+      let page = 1;
+
+      // Add the first page
+      pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight * ratio);
+      heightLeft -= canvasPageHeight;
+
+      // Add subsequent pages if content is longer than one A4
+      while (heightLeft > 0) {
+        position = -(page * pdfHeight);
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight * ratio);
+        heightLeft -= canvasPageHeight;
+        page++;
+      }
+      
+      pdf.save(`TCM_Diagnosis_${diagnosis.patternId.replace(/\s+/g, '_')}.pdf`);
     } catch (e) { 
-      alert("Ekspor Gagal. Pastikan browser mendukung Canvas."); 
+      console.error("PDF Export Error:", e);
+      alert("Ekspor Gagal. Hubungi administrator jika masalah berlanjut."); 
     } finally { 
       setIsExporting(false); 
     }
@@ -159,7 +187,7 @@ ${diagnosis.lifestyleAdvice}
         initialPatientData={{ name: patientContext?.patientName, age: patientContext?.age }}
       />
 
-      <div ref={cardRef} className="bg-zinc-950 border border-amber-900/30 rounded-3xl p-8 shadow-2xl relative overflow-hidden print:bg-white print:border-none print:p-0">
+      <div ref={cardRef} className="bg-zinc-950 border border-amber-900/30 rounded-3xl p-8 shadow-2xl relative overflow-hidden print:overflow-visible print:bg-white print:border-none print:p-0 print:text-black">
         {/* HEADER */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-8 print:mb-6">
            <div className="flex items-center gap-4">
@@ -237,13 +265,13 @@ ${diagnosis.lifestyleAdvice}
         </div>
 
         {/* TABEL LENGKAP WU XING POINTS */}
-        <div className="mb-8 border border-amber-900/20 rounded-3xl p-6 bg-black/40 shadow-inner">
+        <div className="mb-8 border border-amber-900/20 rounded-3xl p-6 bg-black/40 shadow-inner print:bg-white print:border-amber-900/40 print:shadow-none">
           <div className="flex items-center justify-between mb-5">
-            <h4 className="font-black text-amber-500 text-lg flex items-center gap-2 uppercase italic tracking-tighter">
+            <h4 className="font-black text-amber-500 text-lg flex items-center gap-2 uppercase italic tracking-tighter print:text-amber-900">
               <Activity className="w-5 h-5" />
               Five Element Points Matrix
             </h4>
-            <span className="text-[10px] border border-amber-900/50 text-amber-500 px-3 py-1 rounded-full font-black uppercase tracking-widest">Standards 2024</span>
+            <span className="text-[10px] border border-amber-900/50 text-amber-500 px-3 py-1 rounded-full font-black uppercase tracking-widest print:border-amber-900/80 print:text-amber-900">Standards 2024</span>
           </div>
 
           <div className="overflow-x-auto scrollbar-hide">
